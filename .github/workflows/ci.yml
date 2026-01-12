@@ -1,0 +1,132 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [ main, develop, deploy-* ]
+  pull_request:
+    branches: [ main, develop ]
+
+jobs:
+  # Frontend Build and Test
+  frontend:
+    name: Frontend CI
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+      
+      - name: Setup Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: '18'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+      
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+      
+      - name: Type check
+        working-directory: frontend
+        run: npm run type-check
+      
+      - name: Lint
+        working-directory: frontend
+        run: npm run lint
+      
+      - name: Build
+        working-directory: frontend
+        run: npm run build
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+      
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v3
+        with:
+          name: frontend-dist
+          path: frontend/dist
+          retention-days: 7
+
+  # Backend Build and Test
+  backend:
+    name: Backend CI
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+      
+      - name: Setup Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: '18'
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
+      
+      - name: Install dependencies
+        working-directory: backend
+        run: npm ci
+      
+      - name: Lint
+        working-directory: backend
+        run: npm run lint
+      
+      - name: Build
+        working-directory: backend
+        run: npm run build
+      
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v3
+        with:
+          name: backend-dist
+          path: backend/dist
+          retention-days: 7
+
+  # AI Service Test
+  ai-service:
+    name: AI Service CI
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+      
+      - name: Setup Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.9'
+          cache: 'pip'
+      
+      - name: Install dependencies
+        working-directory: ai-service
+        run: |
+          pip install --upgrade pip
+          pip install -r requirements.txt
+      
+      - name: Check syntax
+        working-directory: ai-service
+        run: python -m py_compile app/main.py
+
+  # Deployment notification (only on main branch)
+  notify-deployment:
+    name: Deployment Ready
+    needs: [frontend, backend, ai-service]
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    
+    steps:
+      - name: Deployment notification
+        run: |
+          echo "✅ All checks passed!"
+          echo "Ready to deploy to production"
+          echo ""
+          echo "Deployment URLs:"
+          echo "- Vercel: Auto-deploys on push to main"
+          echo "- Railway: Auto-deploys on push to main"
+          echo ""
+          echo "Verify deployment at:"
+          echo "- Frontend: Check Vercel dashboard"
+          echo "- Backend: Check Railway dashboard"
+          echo "- AI Service: Check Railway dashboard"
