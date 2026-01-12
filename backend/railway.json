@@ -3,7 +3,8 @@
     "builder": "nixpacks"
   },
   "deploy": {
-    "startCommand": "cd backend && npm start",
-    "restartPolicyType": "never"
+    "startCommand": "npm start",
+    "restartPolicyType": "on_failure",
+    "restartPolicyMaxRetries": 10
   }
 }
